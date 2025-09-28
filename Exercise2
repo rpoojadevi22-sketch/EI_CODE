@@ -1,0 +1,162 @@
+import java.time.LocalTime;
+import java.util.*;
+import java.util.logging.*;
+
+// ----------------- Task Class -----------------
+class Task {
+    private String description;
+    private LocalTime start;
+    private LocalTime end;
+    private String priority;
+
+    public Task(String description, String start, String end, String priority) {
+        this.description = description;
+        this.start = LocalTime.parse(start);
+        this.end = LocalTime.parse(end);
+        this.priority = priority;
+    }
+
+    public String getDescription() { return description; }
+    public LocalTime getStart() { return start; }
+    public LocalTime getEnd() { return end; }
+    public String getPriority() { return priority; }
+
+    @Override
+    public String toString() {
+        return start + " - " + end + ": " + description + " [" + priority + "]";
+    }
+}
+
+// ----------------- Factory Pattern -----------------
+class TaskFactory {
+    public Task createTask(String desc, String start, String end, String priority) {
+        return new Task(desc, start, end, priority);
+    }
+}
+
+// ----------------- Observer Pattern -----------------
+interface Observer {
+    void update(String message);
+}
+class AstronautObserver implements Observer {
+    private String name;
+    public AstronautObserver(String name) { this.name = name; }
+    public void update(String message) {
+        System.out.println("Notification for " + name + ": " + message);
+    }
+}
+class TaskNotifier {
+    private List<Observer> observers = new ArrayList<>();
+    public void addObserver(Observer o) { observers.add(o); }
+    public void notifyAll(String msg) { for (Observer o: observers) o.update(msg); }
+}
+
+// ----------------- Singleton: Schedule Manager -----------------
+class ScheduleManager {
+    private static ScheduleManager instance;
+    private List<Task> tasks;
+    private TaskNotifier notifier;
+    private static final Logger logger = Logger.getLogger(ScheduleManager.class.getName());
+
+    private ScheduleManager() {
+        tasks = new ArrayList<>();
+        notifier = new TaskNotifier();
+        logger.info("Schedule Manager initialized.");
+    }
+
+    public static synchronized ScheduleManager getInstance() {
+        if (instance == null) instance = new ScheduleManager();
+        return instance;
+    }
+
+    public void addObserver(Observer o) { notifier.addObserver(o); }
+
+    public void addTask(Task task) {
+        // check conflict
+        for (Task t : tasks) {
+            boolean overlap = !(task.getEnd().isBefore(t.getStart()) || task.getStart().isAfter(t.getEnd()));
+            if (overlap) {
+                String msg = "Error: Task conflicts with existing task \"" + t.getDescription() + "\"";
+                System.out.println(msg);
+                notifier.notifyAll(msg);
+                logger.warning(msg);
+                return;
+            }
+        }
+        tasks.add(task);
+        tasks.sort(Comparator.comparing(Task::getStart));
+        System.out.println("Task added successfully. No conflicts.");
+        logger.info("Task added: " + task);
+    }
+
+    public void removeTask(String desc) {
+        Optional<Task> found = tasks.stream().filter(t -> t.getDescription().equalsIgnoreCase(desc)).findFirst();
+        if (found.isPresent()) {
+            tasks.remove(found.get());
+            System.out.println("Task removed successfully.");
+        } else {
+            System.out.println("Error: Task not found.");
+        }
+    }
+
+    public void viewTasks() {
+        if (tasks.isEmpty()) {
+            System.out.println("No tasks scheduled for the day.");
+            return;
+        }
+        for (Task t : tasks) System.out.println(t);
+    }
+}
+
+// ----------------- Main Application -----------------
+public class AstronautScheduler {
+    public static void main(String[] args) {
+        Logger.getLogger("").setLevel(Level.OFF); // disable default log spam
+        Scanner sc = new Scanner(System.in);
+
+        ScheduleManager manager = ScheduleManager.getInstance();
+        manager.addObserver(new AstronautObserver("Mission Control"));
+
+        TaskFactory factory = new TaskFactory();
+
+        boolean running = true;
+        while (running) {
+            System.out.println("\n---- Astronaut Daily Schedule ----");
+            System.out.println("1. Add Task");
+            System.out.println("2. Remove Task");
+            System.out.println("3. View Tasks");
+            System.out.println("0. Exit");
+            System.out.print("Choose option: ");
+            int choice = sc.nextInt();
+            sc.nextLine();
+
+            switch (choice) {
+                case 1 -> {
+                    System.out.print("Description: ");
+                    String desc = sc.nextLine();
+                    System.out.print("Start time (HH:MM): ");
+                    String start = sc.nextLine();
+                    System.out.print("End time (HH:MM): ");
+                    String end = sc.nextLine();
+                    System.out.print("Priority (High/Medium/Low): ");
+                    String priority = sc.nextLine();
+                    try {
+                        Task task = factory.createTask(desc, start, end, priority);
+                        manager.addTask(task);
+                    } catch (Exception e) {
+                        System.out.println("Error: Invalid time format.");
+                    }
+                }
+                case 2 -> {
+                    System.out.print("Enter description to remove: ");
+                    String desc = sc.nextLine();
+                    manager.removeTask(desc);
+                }
+                case 3 -> manager.viewTasks();
+                case 0 -> running = false;
+                default -> System.out.println("Invalid choice.");
+            }
+        }
+        sc.close();
+    }
+}
